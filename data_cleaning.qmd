@@ -1,0 +1,174 @@
+---
+title: "Limpieza y Preparación de Datos"
+subtitle: "ENEMDU · INEC Ecuador · 2018–2026"
+date: today
+---
+
+## Fuente de datos
+
+Los datos provienen de los **Tabulados del Mercado Laboral** publicados mensualmente por el INEC (Instituto Nacional de Estadística y Censos) a través de la ENEMDU (Encuesta Nacional de Empleo, Desempleo y Subempleo).
+
+El archivo original (`202601_Tabulados_Mercado_Laboral_EXCEL.xlsx`) contiene múltiples hojas de cálculo:
+
+| Hoja | Contenido |
+|------|-----------|
+| `1. Poblaciones` | Poblaciones absolutas por indicador, área y sexo |
+| `2. Tasas` | Tasas porcentuales por indicador, área y sexo |
+| `3.2 Caracterización Adec_pleno` | Composición del empleo adecuado por sexo, edad, educación, etnia y sector |
+| `5. Glosario` | Definiciones de variables e indicadores |
+
+Para este proyecto se trabajó principalmente con las hojas **`2. Tasas`** y **`3.2 Caracterización Adec_pleno`**.
+
+---
+
+## Carga y exploración inicial
+
+```{python}
+#| label: carga-datos
+#| warning: false
+
+import pandas as pd
+import numpy as np
+
+# Carga de los archivos CSV preprocesados
+df_tasas = pd.read_csv("tasas_2018_2026.csv")
+df_caract = pd.read_csv("caract_adecuado_2018_2026.csv")
+
+print("=== df_tasas ===")
+print(f"Dimensiones: {df_tasas.shape}")
+print(f"Periodos disponibles: {df_tasas['periodo'].nunique()}")
+print(f"Indicadores: {df_tasas['indicador'].unique()}")
+print()
+print("=== df_caract ===")
+print(f"Dimensiones: {df_caract.shape}")
+print(f"Características: {df_caract['caracteristica'].unique()}")
+```
+
+```{python}
+#| label: exploracion-tasas
+df_tasas.head(10)
+```
+
+```{python}
+#| label: exploracion-caract
+df_caract.head(10)
+```
+
+---
+
+## Problemas identificados y decisiones de limpieza
+
+### 1. Estructura de encabezados múltiples
+
+El archivo Excel original tiene encabezados distribuidos en múltiples filas. La fila 1 contiene categorías generales ("Área", "Sexo") y la fila 2 contiene las subcategorías ("Urbana", "Rural", "Hombre", "Mujer"). 
+
+**Decisión:** Se leyó el archivo sin encabezados (`header=None`) y se asignaron nombres de columnas manualmente.
+
+### 2. Valores faltantes en la columna `periodo`
+
+El período está registrado solo en la primera fila del bloque de indicadores, quedando vacío en las filas siguientes del mismo bloque.
+
+**Decisión:** Se aplicó `ffill()` (forward fill) para propagar el período hacia abajo dentro de cada bloque.
+
+```{python}
+#| label: verificacion-nulos
+print("Valores nulos en df_tasas:")
+print(df_tasas.isnull().sum())
+print()
+print("Valores nulos en df_caract:")
+print(df_caract.isnull().sum())
+```
+
+### 3. Cobertura temporal irregular (pre-2021)
+
+Antes de 2021, la ENEMDU tenía frecuencia trimestral o semestral. A partir de 2021 pasó a ser mensual, lo que genera una densidad distinta de observaciones.
+
+**Decisión:** Se mantienen todos los períodos disponibles desde 2018 para mostrar la tendencia completa, incluyendo el impacto de la pandemia (2020).
+
+### 4. Formato del período
+
+Los períodos están en formato texto como `"dic-24"` o `"ene-26"`. Para ordenar cronológicamente se crea una columna de fecha parseada.
+
+```{python}
+#| label: parseo-fechas
+
+meses_map = {
+    'ene': '01', 'feb': '02', 'mar': '03', 'abr': '04',
+    'may': '05', 'jun': '06', 'jul': '07', 'ago': '08',
+    'sep': '09', 'oct': '10', 'nov': '11', 'dic': '12'
+}
+
+def periodo_to_fecha(p):
+    try:
+        mes_str, anio_str = str(p).strip().split('-')
+        mes_num = meses_map.get(mes_str.lower(), '01')
+        anio = '20' + anio_str if len(anio_str) == 2 else anio_str
+        return pd.to_datetime(f"{anio}-{mes_num}-01")
+    except:
+        return pd.NaT
+
+df_tasas['fecha'] = df_tasas['periodo'].apply(periodo_to_fecha)
+df_caract['fecha'] = df_caract['periodo'].apply(periodo_to_fecha)
+
+df_tasas = df_tasas.sort_values('fecha').reset_index(drop=True)
+df_caract = df_caract.sort_values('fecha').reset_index(drop=True)
+
+print("Rango temporal en df_tasas:")
+print(f"  Inicio: {df_tasas['fecha'].min().strftime('%B %Y')}")
+print(f"  Fin:    {df_tasas['fecha'].max().strftime('%B %Y')}")
+```
+
+### 5. Valores no numéricos en caracterización
+
+La hoja `3.2` contiene guiones (`-`) para los grupos étnicos "Montubio/a" antes de 2010, ya que esta categoría no existía aún en la encuesta.
+
+**Decisión:** Se convirtieron a `NaN` mediante `pd.to_numeric(..., errors='coerce')` y se excluyeron del análisis.
+
+---
+
+## Variables creadas
+
+```{python}
+#| label: variables-nuevas
+
+# 1. Variable "era" para contextualizar el período histórico
+def clasificar_era(fecha):
+    if fecha < pd.Timestamp('2020-01-01'):
+        return 'Pre-pandemia (2018-2019)'
+    elif fecha < pd.Timestamp('2021-01-01'):
+        return 'Pandemia (2020)'
+    elif fecha < pd.Timestamp('2023-01-01'):
+        return 'Recuperación (2021-2022)'
+    else:
+        return 'Post-recuperación (2023-2026)'
+
+df_tasas['era'] = df_tasas['fecha'].apply(clasificar_era)
+
+# 2. Brecha urbano-rural
+df_adecuado = df_tasas[df_tasas['indicador'] == 'Empleo Adecuado/Pleno (%)'].copy()
+df_adecuado['brecha_urbano_rural'] = df_adecuado['urbana'] - df_adecuado['rural']
+
+# 3. Brecha de género
+df_adecuado['brecha_genero'] = df_adecuado['hombre'] - df_adecuado['mujer']
+
+print("Muestra de variables derivadas:")
+df_adecuado[['periodo', 'era', 'nacional', 'brecha_urbano_rural', 'brecha_genero']].tail(10)
+```
+
+---
+
+## Resumen del dataset final
+
+```{python}
+#| label: resumen-final
+
+print("=== DATASET DE TASAS ===")
+print(df_tasas.describe())
+print()
+print("=== DISTRIBUCIÓN POR ERA ===")
+print(df_tasas.groupby('era')['periodo'].nunique().rename('n_períodos'))
+```
+
+::: {.callout-note}
+**Dato importante:** La caída del empleo adecuado/pleno durante la pandemia (2020) es un evento atípico claramente identificable en los datos. Se conserva intencionalmente para mostrar el contraste entre períodos y la velocidad de recuperación.
+:::

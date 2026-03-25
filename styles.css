@@ -1,0 +1,86 @@
+/* Brechas Laborales Ecuador - Custom Styles */
+:root {
+  --primary: #1a5276;
+  --secondary: #2e86c1;
+  --accent: #f39c12;
+  --danger: #e74c3c;
+  --success: #27ae60;
+  --light: #f8f9fa;
+}
+
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.navbar {
+  background-color: var(--primary) !important;
+}
+
+.hero-section {
+  background: linear-gradient(135deg, #1a5276 0%, #2e86c1 100%);
+  color: white;
+  padding: 3rem 2rem;
+  border-radius: 12px;
+  margin-bottom: 2rem;
+}
+
+.hero-section h1 {
+  font-size: 2.2rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+.hero-section p {
+  font-size: 1.1rem;
+  opacity: 0.9;
+}
+
+.stat-card {
+  background: white;
+  border-left: 5px solid var(--secondary);
+  border-radius: 8px;
+  padding: 1.5rem;
+  margin: 1rem 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+.stat-card.danger { border-color: var(--danger); }
+.stat-card.success { border-color: var(--success); }
+.stat-card.accent  { border-color: var(--accent); }
+
+.stat-card .stat-number {
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.stat-card .stat-label {
+  color: #666;
+  font-size: 0.9rem;
+  margin-top: 0.25rem;
+}
+
+.question-box {
+  background: #eaf4fb;
+  border-left: 4px solid var(--secondary);
+  border-radius: 6px;
+  padding: 1rem 1.5rem;
+  margin: 1.5rem 0;
+  font-style: italic;
+}
+
+.finding-box {
+  background: #fef9e7;
+  border: 1px solid #f39c12;
+  border-radius: 8px;
+  padding: 1.2rem;
+  margin: 1rem 0;
+}
+
+.finding-box strong {
+  color: #b7770d;
+}
+
+.callout {
+  border-radius: 8px;
+}

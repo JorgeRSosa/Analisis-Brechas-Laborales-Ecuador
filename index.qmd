@@ -1,0 +1,91 @@
+---
+title: "Brechas Laborales en Ecuador"
+subtitle: "Análisis territorial del mercado laboral 2018–2026"
+author: "Proyecto I · Visualización de Datos"
+date: today
+---
+
+```{=html}
+<div class="hero-section">
+  <h1>🇪🇨 Brechas Laborales en Ecuador</h1>
+  <p>Análisis de la segmentación del mercado laboral ecuatoriano a partir de los datos de la ENEMDU (INEC) · 2018–2026</p>
+</div>
+```
+
+## Contexto del problema
+
+Ecuador enfrenta una **profunda segmentación del mercado laboral**. Menos del 40% de la población ocupada accede a empleo adecuado/pleno —definido como aquel con ingresos iguales o superiores al salario mínimo y con jornada completa—, mientras que el subempleo, el empleo informal y el desempleo afectan de forma desproporcionada a ciertos grupos de la población.
+
+Esta fragmentación no es homogénea: varía según el **territorio** (urbano vs. rural, regiones naturales), el **sexo**, la **edad**, el **nivel educativo** y la **etnia**. Entender estas brechas es fundamental para orientar políticas públicas de empleo.
+
+## Motivación del análisis
+
+La pandemia de COVID-19 (2020) agravó la situación laboral del país, generando una caída histórica del empleo adecuado. A medida que la economía se recuperó entre 2021 y 2025, surgieron preguntas clave:
+
+- ¿Se distribuyó la recuperación equitativamente entre hombres y mujeres?
+- ¿El área rural logró ponerse al día con el área urbana?
+- ¿Cuáles grupos son más vulnerables a la informalidad y el subempleo?
+
+## Preguntas analíticas
+
+::: {.question-box}
+**P1.** ¿Cómo ha evolucionado el empleo adecuado/pleno a nivel nacional entre 2018 y 2026?
+:::
+
+::: {.question-box}
+**P2.** ¿Cuál es la brecha urbano-rural en los principales indicadores laborales?
+:::
+
+::: {.question-box}
+**P3.** ¿Existe una brecha de género en el acceso al empleo adecuado? ¿Cómo ha cambiado?
+:::
+
+::: {.question-box}
+**P4.** ¿Qué grupos de edad, nivel educativo y etnia tienen menor acceso al empleo adecuado?
+:::
+
+::: {.question-box}
+**P5.** ¿Cuál es la composición actual del mercado laboral y cómo se compara con el período prepandemia?
+:::
+
+## Dataset utilizado
+
+| Atributo | Detalle |
+|----------|---------|
+| **Fuente** | Encuesta Nacional de Empleo, Desempleo y Subempleo (ENEMDU), INEC Ecuador |
+| **Período** | Marzo 2018 – Enero 2026 (cobertura mensual desde 2021) |
+| **Observaciones** | ~250 registros de tasas agregadas; ~1,575 registros de caracterización |
+| **Variables principales** | Empleo adecuado/pleno (%), Subempleo (%), Desempleo (%), Otro empleo no pleno (%) |
+| **Desagregaciones** | Nacional, urbano/rural, hombre/mujer, grupos de edad, nivel educativo, etnia, sector |
+| **Tipo de variables** | Numéricas (tasas %), categóricas (indicador, área, sexo), temporales (periodo mensual) |
+
+## Estructura del sitio
+
+Este sitio está organizado en tres secciones:
+
+1. **[Limpieza y preparación de datos](data_cleaning.qmd)** — Descripción del proceso de carga, exploración y transformación de los datos de la ENEMDU.
+
+2. **[Análisis y visualizaciones](visualizations.qmd)** — Respuesta a las preguntas analíticas mediante gráficos interactivos con interpretaciones claras.
+
+---
+
+```{=html}
+<div style="display:flex; gap:1rem; flex-wrap:wrap; margin-top:1rem;">
+  <div class="stat-card" style="flex:1; min-width:180px;">
+    <div class="stat-number">~37%</div>
+    <div class="stat-label">Empleo adecuado/pleno nacional (dic-25)</div>
+  </div>
+  <div class="stat-card danger" style="flex:1; min-width:180px;">
+    <div class="stat-number">~20%</div>
+    <div class="stat-label">Rural: empleo adecuado (dic-25)</div>
+  </div>
+  <div class="stat-card accent" style="flex:1; min-width:180px;">
+    <div class="stat-number">~17%</div>
+    <div class="stat-label">Subempleo nacional (dic-25)</div>
+  </div>
+  <div class="stat-card success" style="flex:1; min-width:180px;">
+    <div class="stat-number">~2.6%</div>
+    <div class="stat-label">Desempleo nacional (dic-25)</div>
+  </div>
+</div>
+```

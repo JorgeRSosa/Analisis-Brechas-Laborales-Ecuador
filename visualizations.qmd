@@ -1,0 +1,552 @@
+---
+title: "Análisis y Visualizaciones"
+subtitle: "Brechas laborales en Ecuador · ENEMDU 2018–2026"
+date: today
+---
+
+```{python}
+#| label: setup
+#| include: false
+#| warning: false
+
+import pandas as pd
+import numpy as np
+import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+# Paleta de colores consistente
+COLOR_ADECUADO  = '#2e86c1'
+COLOR_SUBEMPLEO = '#e67e22'
+COLOR_DESEMPLEO = '#e74c3c'
+COLOR_OTRO      = '#8e44ad'
+COLOR_URBANO    = '#1a5276'
+COLOR_RURAL     = '#117a65'
+COLOR_HOMBRE    = '#154360'
+COLOR_MUJER     = '#922b21'
+
+# Carga de datos
+df_tasas = pd.read_csv("tasas_2018_2026.csv")
+df_caract = pd.read_csv("caract_adecuado_2018_2026.csv")
+
+meses_map = {
+    'ene':'01','feb':'02','mar':'03','abr':'04',
+    'may':'05','jun':'06','jul':'07','ago':'08',
+    'sep':'09','oct':'10','nov':'11','dic':'12'
+}
+
+def periodo_to_fecha(p):
+    try:
+        mes_str, anio_str = str(p).strip().split('-')
+        mes_num = meses_map.get(mes_str.lower(), '01')
+        anio = '20' + anio_str if len(anio_str) == 2 else anio_str
+        return pd.to_datetime(f"{anio}-{mes_num}-01")
+    except:
+        return pd.NaT
+
+df_tasas['fecha'] = df_tasas['periodo'].apply(periodo_to_fecha)
+df_caract['fecha'] = df_caract['periodo'].apply(periodo_to_fecha)
+df_tasas = df_tasas.sort_values('fecha').reset_index(drop=True)
+df_caract = df_caract.sort_values('fecha').reset_index(drop=True)
+
+def clasificar_era(fecha):
+    if fecha < pd.Timestamp('2020-01-01'):
+        return 'Pre-pandemia (2018-2019)'
+    elif fecha < pd.Timestamp('2021-01-01'):
+        return 'Pandemia (2020)'
+    elif fecha < pd.Timestamp('2023-01-01'):
+        return 'Recuperación (2021-2022)'
+    else:
+        return 'Post-recuperación (2023-2026)'
+
+df_tasas['era'] = df_tasas['fecha'].apply(clasificar_era)
+```
+
+---
+
+## Visualización 1: Evolución de los indicadores laborales nacionales (2018–2026)
+
+::: {.question-box}
+**¿Cómo ha evolucionado el empleo adecuado/pleno a nivel nacional entre 2018 y 2026?**
+:::
+
+La primera visualización muestra la trayectoria temporal de los cuatro grandes indicadores del mercado laboral ecuatoriano: empleo adecuado/pleno, subempleo, otro empleo no pleno y desempleo.
+
+```{python}
+#| label: viz1-evolucion-nacional
+#| fig-cap: "Evolución de indicadores laborales nacionales 2018–2026"
+#| warning: false
+
+indicadores_sel = {
+    'Empleo Adecuado/Pleno (%)': ('Empleo Adecuado/Pleno', COLOR_ADECUADO),
+    'Subempleo (%)':             ('Subempleo', COLOR_SUBEMPLEO),
+    'Otro Empleo no pleno(%)':   ('Otro Empleo no Pleno', COLOR_OTRO),
+    'Desempleo (%)':             ('Desempleo', COLOR_DESEMPLEO)
+}
+
+df_sel = df_tasas[df_tasas['indicador'].isin(indicadores_sel.keys())].copy()
+
+fig = go.Figure()
+
+for ind_key, (label, color) in indicadores_sel.items():
+    d = df_sel[df_sel['indicador'] == ind_key].sort_values('fecha')
+    fig.add_trace(go.Scatter(
+        x=d['fecha'], y=d['nacional'],
+        mode='lines+markers',
+        name=label,
+        line=dict(color=color, width=2.5),
+        marker=dict(size=4),
+        hovertemplate=f'<b>{label}</b><br>Período: %{{x|%b %Y}}<br>Tasa: %{{y:.1f}}%<extra></extra>'
+    ))
+
+# Zona pandemia
+fig.add_vrect(
+    x0="2020-03-01", x1="2021-01-01",
+    fillcolor="rgba(231,76,60,0.1)", layer="below", line_width=0,
+    annotation_text="Pandemia", annotation_position="top left",
+    annotation_font_size=11, annotation_font_color="red"
+)
+
+fig.update_layout(
+    title=dict(text='Indicadores laborales nacionales — Ecuador 2018–2026', font_size=16),
+    xaxis_title='Período',
+    yaxis_title='Tasa (%)',
+    legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1),
+    hovermode='x unified',
+    height=480,
+    plot_bgcolor='white',
+    paper_bgcolor='white',
+    xaxis=dict(showgrid=True, gridcolor='#eee'),
+    yaxis=dict(showgrid=True, gridcolor='#eee', range=[0, 45])
+)
+
+fig.show()
+```
+
+::: {.finding-box}
+**Hallazgo:** El empleo adecuado/pleno cayó desde ~41% en 2018 hasta un mínimo histórico de ~28% en octubre 2020, coincidiendo con el pico de la pandemia. La recuperación fue progresiva, alcanzando ~37% a finales de 2025, aunque **aún por debajo de los niveles prepandemia**. El subempleo aumentó notoriamente durante 2020 y se ha mantenido elevado durante la recuperación.
+:::
+
+---
+
+## Visualización 2: Brecha Urbano–Rural
+
+::: {.question-box}
+**¿Cuál es la brecha entre el área urbana y rural en el acceso al empleo adecuado/pleno?**
+:::
+
+Una de las brechas más profundas del mercado laboral ecuatoriano es la territorial. El empleo formal y adecuado se concentra en las ciudades, mientras que el sector rural depende mayoritariamente del autoempleo y el trabajo no remunerado.
+
+```{python}
+#| label: viz2-brecha-urbano-rural
+#| fig-cap: "Brecha urbano-rural en empleo adecuado/pleno 2018–2026"
+#| warning: false
+
+df_adec = df_tasas[df_tasas['indicador'] == 'Empleo Adecuado/Pleno (%)'].sort_values('fecha')
+
+fig = go.Figure()
+
+fig.add_trace(go.Scatter(
+    x=df_adec['fecha'], y=df_adec['urbana'],
+    mode='lines', name='Urbana',
+    line=dict(color=COLOR_URBANO, width=3),
+    fill=None,
+    hovertemplate='<b>Urbana</b><br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'
+))
+
+fig.add_trace(go.Scatter(
+    x=df_adec['fecha'], y=df_adec['rural'],
+    mode='lines', name='Rural',
+    line=dict(color=COLOR_RURAL, width=3),
+    fill='tonexty',
+    fillcolor='rgba(46,134,193,0.12)',
+    hovertemplate='<b>Rural</b><br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'
+))
+
+fig.add_trace(go.Scatter(
+    x=df_adec['fecha'], y=df_adec['nacional'],
+    mode='lines', name='Nacional',
+    line=dict(color='gray', width=1.5, dash='dot'),
+    hovertemplate='<b>Nacional</b><br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'
+))
+
+fig.add_vrect(
+    x0="2020-03-01", x1="2021-01-01",
+    fillcolor="rgba(231,76,60,0.08)", layer="below", line_width=0
+)
+
+fig.update_layout(
+    title='Empleo adecuado/pleno por área geográfica — Ecuador 2018–2026',
+    xaxis_title='Período', yaxis_title='Tasa (%)',
+    legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1),
+    hovermode='x unified', height=460,
+    plot_bgcolor='white', paper_bgcolor='white',
+    xaxis=dict(showgrid=True, gridcolor='#eee'),
+    yaxis=dict(showgrid=True, gridcolor='#eee')
+)
+
+fig.show()
+```
+
+```{python}
+#| label: viz2b-brecha-magnitud
+#| fig-cap: "Magnitud de la brecha urbano-rural a lo largo del tiempo"
+#| warning: false
+
+df_adec['brecha'] = df_adec['urbana'] - df_adec['rural']
+
+fig2 = go.Figure()
+fig2.add_trace(go.Bar(
+    x=df_adec['fecha'],
+    y=df_adec['brecha'],
+    marker_color=df_adec['brecha'].apply(lambda x: '#e74c3c' if x > 28 else '#e67e22' if x > 24 else '#2e86c1'),
+    hovertemplate='Período: %{x|%b %Y}<br>Brecha: %{y:.1f} pp<extra></extra>',
+    name='Brecha urbano-rural'
+))
+
+fig2.update_layout(
+    title='Brecha en empleo adecuado/pleno: Urbana menos Rural (puntos porcentuales)',
+    xaxis_title='Período', yaxis_title='Diferencia (pp)',
+    height=380, plot_bgcolor='white', paper_bgcolor='white',
+    xaxis=dict(showgrid=False), yaxis=dict(showgrid=True, gridcolor='#eee')
+)
+fig2.show()
+```
+
+::: {.finding-box}
+**Hallazgo:** La brecha urbano-rural es **estructural y persistente**, oscilando entre 24 y 30 puntos porcentuales durante todo el período. El área urbana tiene aproximadamente el **doble de empleo adecuado** que el área rural. Durante la pandemia ambas cayeron, pero la recuperación rural ha sido **más lenta y volátil**.
+:::
+
+---
+
+## Visualización 3: Brecha de Género
+
+::: {.question-box}
+**¿Existe una brecha de género persistente en el acceso al empleo adecuado? ¿Ha mejorado con el tiempo?**
+:::
+
+El mercado laboral ecuatoriano presenta diferencias significativas entre hombres y mujeres, influenciadas por la participación en el mercado, la concentración sectorial y las responsabilidades de cuidado.
+
+```{python}
+#| label: viz3-brecha-genero
+#| fig-cap: "Empleo adecuado/pleno por sexo 2018–2026"
+#| warning: false
+
+fig = make_subplots(rows=2, cols=1,
+    subplot_titles=('Tasa de empleo adecuado/pleno por sexo',
+                    'Brecha de género (Hombre − Mujer, puntos porcentuales)'),
+    row_heights=[0.65, 0.35], vertical_spacing=0.12
+)
+
+fig.add_trace(go.Scatter(
+    x=df_adec['fecha'], y=df_adec['hombre'],
+    mode='lines', name='Hombre',
+    line=dict(color=COLOR_HOMBRE, width=2.5),
+    hovertemplate='Hombre %{x|%b %Y}: %{y:.1f}%<extra></extra>'
+), row=1, col=1)
+
+fig.add_trace(go.Scatter(
+    x=df_adec['fecha'], y=df_adec['mujer'],
+    mode='lines', name='Mujer',
+    line=dict(color=COLOR_MUJER, width=2.5),
+    fill='tonexty', fillcolor='rgba(154,43,33,0.08)',
+    hovertemplate='Mujer %{x|%b %Y}: %{y:.1f}%<extra></extra>'
+), row=1, col=1)
+
+df_adec['brecha_genero'] = df_adec['hombre'] - df_adec['mujer']
+fig.add_trace(go.Scatter(
+    x=df_adec['fecha'], y=df_adec['brecha_genero'],
+    mode='lines+markers', name='Brecha H-M',
+    line=dict(color='#6c3483', width=2),
+    marker=dict(size=4),
+    hovertemplate='Brecha %{x|%b %Y}: %{y:.1f} pp<extra></extra>'
+), row=2, col=1)
+
+fig.add_hline(y=df_adec['brecha_genero'].mean(), line_dash='dash',
+              line_color='gray', annotation_text=f"Promedio: {df_adec['brecha_genero'].mean():.1f} pp",
+              row=2, col=1)
+
+fig.update_layout(
+    height=560, hovermode='x unified',
+    plot_bgcolor='white', paper_bgcolor='white',
+    legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1)
+)
+fig.update_xaxes(showgrid=True, gridcolor='#eee')
+fig.update_yaxes(showgrid=True, gridcolor='#eee')
+
+fig.show()
+```
+
+::: {.finding-box}
+**Hallazgo:** Los hombres tienen consistentemente **mayor tasa de empleo adecuado** que las mujeres, con una brecha promedio de alrededor de **13–15 puntos porcentuales**. Esta brecha se ha reducido levemente desde 2018, pero es persistente. La pandemia afectó más duramente el empleo adecuado masculino en términos relativos, reduciendo momentáneamente la brecha.
+:::
+
+---
+
+## Visualización 4: Composición del mercado laboral — Comparativa por era
+
+::: {.question-box}
+**¿Cómo se distribuye el mercado laboral en los diferentes períodos históricos?**
+:::
+
+```{python}
+#| label: viz4-composicion-era
+#| fig-cap: "Composición del mercado laboral por era — promedios"
+#| warning: false
+
+df_tasas['era'] = df_tasas['fecha'].apply(clasificar_era)
+indicadores_comp = ['Empleo Adecuado/Pleno (%)', 'Subempleo (%)',
+                    'Otro Empleo no pleno(%)', 'Desempleo (%)']
+etiquetas = {'Empleo Adecuado/Pleno (%)': 'Empleo Adecuado',
+             'Subempleo (%)': 'Subempleo',
+             'Otro Empleo no pleno(%)': 'Otro no pleno',
+             'Desempleo (%)': 'Desempleo'}
+colores = [COLOR_ADECUADO, COLOR_SUBEMPLEO, COLOR_OTRO, COLOR_DESEMPLEO]
+
+df_era = df_tasas[df_tasas['indicador'].isin(indicadores_comp)].copy()
+df_era['label'] = df_era['indicador'].map(etiquetas)
+df_pivot = df_era.groupby(['era', 'label'])['nacional'].mean().reset_index()
+
+orden_eras = ['Pre-pandemia (2018-2019)', 'Pandemia (2020)',
+              'Recuperación (2021-2022)', 'Post-recuperación (2023-2026)']
+df_pivot['era'] = pd.Categorical(df_pivot['era'], categories=orden_eras, ordered=True)
+df_pivot = df_pivot.sort_values('era')
+
+fig = px.bar(df_pivot, x='era', y='nacional', color='label',
+             barmode='group',
+             color_discrete_map={
+                 'Empleo Adecuado': COLOR_ADECUADO,
+                 'Subempleo': COLOR_SUBEMPLEO,
+                 'Otro no pleno': COLOR_OTRO,
+                 'Desempleo': COLOR_DESEMPLEO
+             },
+             labels={'nacional': 'Tasa promedio (%)', 'era': 'Período', 'label': 'Indicador'},
+             title='Tasas laborales promedio por período histórico — Ecuador')
+
+fig.update_layout(
+    height=460, hovermode='x unified',
+    plot_bgcolor='white', paper_bgcolor='white',
+    xaxis=dict(showgrid=False),
+    yaxis=dict(showgrid=True, gridcolor='#eee'),
+    legend=dict(title='')
+)
+fig.show()
+```
+
+::: {.finding-box}
+**Hallazgo:** La pandemia (2020) generó la mayor caída histórica registrada en el empleo adecuado. En la fase de recuperación (2021–2022) el empleo adecuado rebotó, pero el subempleo también aumentó, indicando que mucha gente volvió a trabajar pero en condiciones precarias. En el período post-recuperación (2023–2026) los niveles se estabilizan pero **sin retornar plenamente a los niveles prepandemia**.
+:::
+
+---
+
+## Visualización 5: Brechas por grupos poblacionales
+
+::: {.question-box}
+**¿Qué grupos de edad, nivel educativo y etnia tienen menor acceso al empleo adecuado?**
+:::
+
+La caracterización interna del empleo adecuado/pleno revela quiénes están representados y quiénes están excluidos de este tipo de empleo.
+
+```{python}
+#| label: viz5-grupos-edad
+#| fig-cap: "Composición del empleo adecuado por grupos de edad — últimos 3 años"
+#| warning: false
+
+# Filtrar grupos de edad en los últimos períodos (2023-2026)
+df_edad = df_caract[
+    (df_caract['caracteristica'] == 'Grupos de edad') &
+    (df_caract['fecha'] >= pd.Timestamp('2023-01-01'))
+].copy()
+
+df_edad_avg = df_edad.groupby('subcategoria')['valor'].mean().reset_index()
+df_edad_avg.columns = ['grupo', 'proporcion_promedio']
+
+# Renombrar para legibilidad
+renames = {
+    'Entre 15 y 24 años': '15–24 años',
+    'Entre 25 y 34 años': '25–34 años',
+    'Entre 35 y 44 años': '35–44 años',
+    'Entre 45 y 64 años': '45–64 años',
+    '65 años y más':      '65+ años'
+}
+df_edad_avg['grupo'] = df_edad_avg['grupo'].map(renames).fillna(df_edad_avg['grupo'])
+df_edad_avg = df_edad_avg.sort_values('proporcion_promedio', ascending=True)
+
+fig = px.bar(df_edad_avg, x='proporcion_promedio', y='grupo',
+             orientation='h',
+             color='proporcion_promedio',
+             color_continuous_scale=['#e74c3c', '#e67e22', '#f1c40f', '#27ae60', '#2e86c1'],
+             labels={'proporcion_promedio': 'Proporción promedio (%)',
+                     'grupo': 'Grupo de edad'},
+             title='Participación por grupo de edad en el empleo adecuado/pleno (2023–2026)',
+             text=df_edad_avg['proporcion_promedio'].apply(lambda x: f'{x*100:.1f}%'))
+
+fig.update_traces(textposition='outside')
+fig.update_layout(
+    height=380, coloraxis_showscale=False,
+    plot_bgcolor='white', paper_bgcolor='white',
+    xaxis=dict(showgrid=True, gridcolor='#eee',
+               tickformat='.0%', title='Proporción dentro del empleo adecuado'),
+    yaxis=dict(showgrid=False)
+)
+fig.show()
+```
+
+```{python}
+#| label: viz5b-educacion
+#| fig-cap: "Composición del empleo adecuado por nivel educativo"
+#| warning: false
+
+df_edu = df_caract[
+    (df_caract['caracteristica'] == 'Nivel de Instrucción') &
+    (df_caract['fecha'] >= pd.Timestamp('2023-01-01'))
+].copy()
+
+df_edu_avg = df_edu.groupby('subcategoria')['valor'].mean().reset_index()
+df_edu_avg.columns = ['nivel', 'proporcion']
+
+orden_edu = ['Ninguno', 'Educación Básica', 'Educación Media/Bachillerato', 'Superior']
+df_edu_avg = df_edu_avg[df_edu_avg['nivel'].isin(orden_edu)]
+df_edu_avg['nivel'] = pd.Categorical(df_edu_avg['nivel'], categories=orden_edu, ordered=True)
+df_edu_avg = df_edu_avg.sort_values('nivel')
+
+fig = px.bar(df_edu_avg, x='nivel', y='proporcion',
+             color='nivel',
+             color_discrete_sequence=['#e74c3c', '#e67e22', '#f39c12', '#27ae60'],
+             labels={'proporcion': 'Proporción promedio', 'nivel': 'Nivel educativo'},
+             title='Composición del empleo adecuado por nivel educativo (2023–2026)',
+             text=df_edu_avg['proporcion'].apply(lambda x: f'{x*100:.1f}%'))
+
+fig.update_traces(textposition='outside')
+fig.update_layout(
+    height=400, showlegend=False,
+    plot_bgcolor='white', paper_bgcolor='white',
+    xaxis=dict(showgrid=False),
+    yaxis=dict(showgrid=True, gridcolor='#eee',
+               tickformat='.0%', title='Proporción dentro del empleo adecuado')
+)
+fig.show()
+```
+
+```{python}
+#| label: viz5c-etnia
+#| fig-cap: "Composición del empleo adecuado por etnia — evolución"
+#| warning: false
+
+df_etnia = df_caract[
+    (df_caract['caracteristica'] == 'Etnia') &
+    (df_caract['fecha'] >= pd.Timestamp('2020-01-01'))
+].copy()
+
+etnias_sel = ['Indígena', 'Afroecuatoriano/a Afrodesendiente', 'Mestizo/a']
+df_etnia = df_etnia[df_etnia['subcategoria'].isin(etnias_sel)]
+
+df_etnia_trend = df_etnia.groupby(['fecha', 'subcategoria'])['valor'].mean().reset_index()
+
+fig = px.line(df_etnia_trend, x='fecha', y='valor', color='subcategoria',
+              markers=True,
+              color_discrete_map={
+                  'Mestizo/a': '#2e86c1',
+                  'Indígena': '#e67e22',
+                  'Afroecuatoriano/a Afrodesendiente': '#8e44ad'
+              },
+              labels={'valor': 'Proporción', 'fecha': 'Período',
+                      'subcategoria': 'Etnia'},
+              title='Participación por etnia en el empleo adecuado/pleno (2020–2026)')
+
+fig.update_layout(
+    height=420, hovermode='x unified',
+    plot_bgcolor='white', paper_bgcolor='white',
+    xaxis=dict(showgrid=True, gridcolor='#eee'),
+    yaxis=dict(showgrid=True, gridcolor='#eee',
+               tickformat='.0%', title='Proporción dentro del empleo adecuado')
+)
+fig.show()
+```
+
+::: {.finding-box}
+**Hallazgos sobre grupos poblacionales:**
+
+- **Por edad:** El grupo de 35–44 años tiene la mayor participación en el empleo adecuado, mientras que los jóvenes (15–24 años) y los adultos mayores (65+) tienen la menor representación.
+- **Por educación:** El nivel de instrucción es el factor más determinante: quienes tienen educación superior representan alrededor del 35–40% del empleo adecuado, mientras que quienes tienen solo educación básica constituyen cerca del 24%, a pesar de ser un grupo más numeroso.
+- **Por etnia:** La población mestiza concentra la gran mayoría del empleo adecuado (85–90%). La población indígena, que suele trabajar en el sector rural e informal, tiene participación mínima.
+:::
+
+---
+
+## Visualización 6: Formalidad del empleo adecuado
+
+::: {.question-box}
+**¿Qué tan formal es el empleo adecuado en Ecuador? ¿Cómo se distribuye entre sector formal, informal y doméstico?**
+:::
+
+```{python}
+#| label: viz6-sectorizacion
+#| fig-cap: "Sectorización del empleo adecuado/pleno"
+#| warning: false
+
+df_sector = df_caract[
+    (df_caract['caracteristica'] == 'Sectorización de la Población') &
+    (df_caract['fecha'] >= pd.Timestamp('2018-01-01'))
+].copy()
+
+sectores_map = {
+    'Sector Formal': 'Formal',
+    'Sector Informal': 'Informal',
+    'Empleo Doméstico': 'Doméstico',
+    'No Clasificados por Sector': 'No clasificado'
+}
+df_sector = df_sector[df_sector['subcategoria'].isin(sectores_map.keys())].copy()
+df_sector['sector'] = df_sector['subcategoria'].map(sectores_map)
+
+# Últimos 4 períodos anuales (dic)
+periodos_dic = ['dic-18', 'dic-20', 'dic-22', 'dic-24']
+df_sector_anual = df_caract[
+    (df_caract['caracteristica'] == 'Sectorización de la Población') &
+    (df_caract['periodo'].isin(periodos_dic))
+].copy()
+df_sector_anual = df_sector_anual[df_sector_anual['subcategoria'].isin(sectores_map.keys())]
+df_sector_anual['sector'] = df_sector_anual['subcategoria'].map(sectores_map)
+
+fig = px.bar(df_sector_anual.sort_values('periodo'),
+             x='periodo', y='valor', color='sector',
+             barmode='stack',
+             color_discrete_map={
+                 'Formal': '#1a5276',
+                 'Informal': '#e67e22',
+                 'Doméstico': '#8e44ad',
+                 'No clasificado': '#aab7b8'
+             },
+             labels={'valor': 'Proporción', 'periodo': 'Período', 'sector': 'Sector'},
+             title='Composición sectorial del empleo adecuado/pleno — años seleccionados',
+             text_auto='.1%')
+
+fig.update_layout(
+    height=420,
+    plot_bgcolor='white', paper_bgcolor='white',
+    xaxis=dict(showgrid=False),
+    yaxis=dict(showgrid=True, gridcolor='#eee',
+               tickformat='.0%', title='Proporción del empleo adecuado')
+)
+fig.show()
+```
+
+::: {.finding-box}
+**Hallazgo:** Entre el 77% y el 83% del empleo adecuado/pleno pertenece al sector formal. Esta proporción se ha mantenido estable con leves aumentos desde 2018, lo que indica que el crecimiento del empleo adecuado está ligado principalmente a la expansión del sector formal de la economía.
+:::
+
+---
+
+## Resumen de hallazgos
+
+| Brecha | Magnitud | Tendencia |
+|--------|----------|-----------|
+| **Urbano vs. Rural** | ~25 puntos porcentuales | Persistente, reducción mínima |
+| **Hombre vs. Mujer** | ~13 puntos porcentuales | Ligera mejora desde 2021 |
+| **Pandemia vs. Prepandemia** | -10 pp en 2020 | Recuperación parcial al 2026 |
+| **Educación superior vs. básica** | Superior 40% vs. básica 24% del EA | Brecha estructural creciente |
+| **Sector formal vs. informal** | 80% del EA es formal | Estable |
+
+::: {.callout-important}
+**Conclusión principal:** Las brechas laborales en Ecuador son **estructurales, multidimensionales y persistentes**. La recuperación pospandemia ha sido positiva pero insuficiente para retornar a los niveles de 2018, y las desigualdades territoriales (urbano-rural), de género y por nivel educativo continúan definiendo el acceso al empleo adecuado.
+:::

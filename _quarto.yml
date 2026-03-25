@@ -1,0 +1,28 @@
+project:
+  type: website
+  output-dir: docs
+
+website:
+  title: "Brechas Laborales en Ecuador"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Inicio
+      - href: data_cleaning.qmd
+        text: Limpieza de Datos
+      - href: visualizations.qmd
+        text: Visualizaciones
+  page-footer:
+    left: "Proyecto I · Visualización de Datos · ENEMDU/INEC Ecuador"
+    right: "2025"
+
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    code-tools: true
+    highlight-style: github
+    df-print: paged
